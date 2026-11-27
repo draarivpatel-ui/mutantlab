@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07110f">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; connect-src 'none'; img-src 'self' data:; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>MutantLab</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+  <header class="topbar">
+    <div class="brand" aria-label="MutantLab home">
+      <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true" focusable="false">
+        <path d="M8 5h24v6l-8 8v11l-4 5-4-5V19L8 11V5Z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M15 24h10M17 29h6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      <h1>MutantLab</h1>
+    </div>
+    <div class="top-actions">
+      <button id="run-button" class="primary-action" type="button">Run mutation analysis</button>
+      <button id="cancel-button" class="danger-action" type="button" hidden>Cancel run</button>
+    </div>
+  </header>
+
+  <main id="main-content" class="app-shell">
+    <div class="input-column">
+      <section class="panel intro-panel" aria-labelledby="how-title">
+        <h2 id="how-title">Prove what your tests catch</h2>
+        <ol class="steps-list">
+          <li>Choose a realistic suite or paste a small JavaScript module.</li>
+          <li>Run controlled source mutations in fresh browser workers.</li>
+          <li>Inspect survivors, exact diffs, coverage, and killing-test hints.</li>
+        </ol>
+      </section>
+
+      <section class="panel" aria-labelledby="presets-title">
+        <div class="panel-heading">
+          <h2 id="presets-title">Preset suites</h2>
+        </div>
+        <div id="preset-list" class="preset-list"></div>
+      </section>
+
+      <section class="panel editor-panel" aria-labelledby="source-title">
+        <div class="panel-heading split-heading">
+          <h2 id="source-title">JavaScript source</h2>
+          <span id="source-stats" class="editor-stats"></span>
+        </div>
+        <label class="visually-hidden" for="source-editor">JavaScript source under test</label>
+        <textarea id="source-editor" class="code-editor source-editor" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="validation-errors" aria-invalid="false"></textarea>
+      </section>
+
+      <section class="panel editor-panel" aria-labelledby="tests-title">
+        <div class="panel-heading split-heading">
+          <h2 id="tests-title">Test cases</h2>
+          <span id="test-stats" class="editor-stats"></span>
+        </div>
+        <label class="visually-hidden" for="test-editor">Test cases in the MutantLab format</label>
+        <textarea id="test-editor" class="code-editor test-editor" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="validation-errors" aria-invalid="false"></textarea>
+        <details class="format-help">
+          <summary>Test format</summary>
+          <p>Declare a function signature, then write cases. Use == for primitive equality, != for inequality, and ~= for deep array or object equality.</p>
+          <pre><code>function clampScore(score, bonus)
+case "caps at one hundred": clampScore(96, 10) == 100</code></pre>
+        </details>
+      </section>
+
+      <div id="validation-errors" class="validation-box" hidden></div>
+    </div>
+
+    <div class="output-column">
+      <section class="panel" aria-labelledby="run-title">
+        <div class="panel-heading">
+          <h2 id="run-title">Execution</h2>
+        </div>
+        <div id="run-status"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="summary-title">
+        <div class="panel-heading">
+          <h2 id="summary-title">Mutation scorecard</h2>
+        </div>
+        <div id="summary-panel"></div>
+      </section>
+
+      <section class="panel heatmap-panel" aria-labelledby="heatmap-title">
+        <div class="panel-heading">
+          <h2 id="heatmap-title">Source heat map</h2>
+        </div>
+        <div id="heatmap" class="heatmap" aria-label="Mutation heat map by source line"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="results-title">
+        <div class="panel-heading split-heading">
+          <h2 id="results-title">Mutant results</h2>
+          <div id="result-filters" class="filter-row" aria-label="Filter mutant results"></div>
+        </div>
+        <div id="results-table-panel"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="details-title">
+        <div class="panel-heading">
+          <h2 id="details-title">Diff and killing-test analysis</h2>
+        </div>
+        <div id="mutant-details"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="report-title">
+        <div class="panel-heading">
+          <h2 id="report-title">Deterministic report</h2>
+        </div>
+        <div id="report-panel"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <p>MutantLab runs locally in this browser. Source, tests, workers, and reports never use a server.</p>
+  </footer>
+
+  <div id="live-region" class="visually-hidden" aria-live="polite"></div>
+  <script type="module" src="./src/main.mjs"></script>
+</body>
+</html>
