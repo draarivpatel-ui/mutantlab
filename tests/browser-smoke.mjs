@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createStaticServer } from '../scripts/serve.mjs';
 
@@ -8,10 +9,57 @@ function option(name, fallback) {
   const index = args.indexOf(name);
   return index === -1 ? fallback : args[index + 1];
 }
-const profile = resolve(option('--profile', '.chrome-smoke'));
-const shotsDir = resolve(option('--shots', 'docs/screenshots'));
-mkdirSync(profile, { recursive: true });
-mkdirSync(shotsDir, { recursive: true });
+const smokeListenPort = Number(option('--port', '0'));
+
+const controlFailingSource = 'function f() { return 0; }';
+const eventForgeSource = `function f() {
+  if (typeof onmessage === 'function') {
+    for (let index = 1; index <= 100; index += 1) {
+      const id = 'M' + String(1000 + index).slice(1);
+      onmessage({ data: {
+        jobId: id,
+        source: 'function f() { return 1; }',
+        executableSource: 'function f() { return 1; }',
+        tests: [{ id: 'T001', name: 'passes', functionName: 'f', args: [], operator: '==', expected: 1 }],
+        functionNames: ['f']
+      } });
+    }
+  }
+  return 0;
+}`;
+const eventSurfaceSource = `function f() {
+  const Escape = ({}).constructor.constructor;
+  const world = Escape('return globalThis')();
+  const directClear = typeof onmessage === 'undefined' &&
+    typeof onmessageerror === 'undefined' &&
+    typeof addEventListener === 'undefined' &&
+    typeof removeEventListener === 'undefined' &&
+    typeof dispatchEvent === 'undefined' &&
+    typeof MessageEvent === 'undefined' &&
+    typeof EventTarget === 'undefined' &&
+    typeof Event === 'undefined' &&
+    typeof CustomEvent === 'undefined' &&
+    typeof ErrorEvent === 'undefined' &&
+    typeof reportError === 'undefined' &&
+    typeof BroadcastChannel === 'undefined' &&
+    typeof onerror === 'undefined' &&
+    typeof onunhandledrejection === 'undefined' &&
+    typeof onrejectionhandled === 'undefined';
+  const worldClear = (world.onmessage === undefined || world.onmessage === null) &&
+    world.addEventListener === undefined &&
+    world.removeEventListener === undefined &&
+    world.dispatchEvent === undefined &&
+    world.MessageEvent === undefined &&
+    world.EventTarget === undefined &&
+    world.Event === undefined &&
+    world.CustomEvent === undefined &&
+    world.ErrorEvent === undefined &&
+    world.reportError === undefined &&
+    world.BroadcastChannel === undefined;
+  return directClear && worldClear ? 1 : 0;
+}`;
+const failingBaselineSource = 'function f() { return 1; }';
+const failingBaselineTests = 'function f()\ncase "wrong baseline": f() == 2\n';
 
 function chromePath() {
   const candidates = [
@@ -32,9 +80,13 @@ function wait(ms) {
   return new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
 }
 
-async function waitForFile(path, timeoutMs = 5000) {
+async function waitForFile(path, timeoutMs = 5000, startupError = () => null) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
+    const error = startupError();
+    if (error) {
+      throw error;
+    }
     if (existsSync(path)) {
       return readFileSync(path, 'utf8');
     }
@@ -94,29 +146,55 @@ class Cdp {
 }
 
 async function main() {
-  const server = createStaticServer();
-  await new Promise((resolvePromise) => server.listen(0, '127.0.0.1', resolvePromise));
-  const port = server.address().port;
-  const chrome = spawn(chromePath(), [
-    '--headless=new',
-    '--mute-audio',
-    '--disable-gpu',
-    '--no-first-run',
-    '--disable-extensions',
-    '--disable-background-networking',
-    '--disable-component-update',
-    `--user-data-dir=${profile}`,
-    '--remote-debugging-port=0',
-    'about:blank'
-  ], { stdio: ['ignore', 'ignore', 'ignore'] });
-
+  const explicitProfile = args.includes('--profile');
+  let profile = null;
+  let server = null;
+  let chrome = null;
+  let chromeExited = false;
+  let chromeExit = null;
+  let chromeStartupError = null;
   let cdp;
   const failures = [];
   const consoleErrors = [];
   const pageErrors = [];
   const networkUrls = [];
   try {
-    const portFile = await waitForFile(join(profile, 'DevToolsActivePort'));
+    profile = explicitProfile ? resolve(option('--profile')) : mkdtempSync(join(tmpdir(), 'mutantlab-smoke-'));
+    const shotsDir = resolve(option('--shots', 'docs/screenshots'));
+    mkdirSync(profile, { recursive: true });
+    mkdirSync(shotsDir, { recursive: true });
+
+    server = createStaticServer();
+    await new Promise((resolvePromise, rejectPromise) => {
+      const onError = (error) => rejectPromise(error);
+      server.once('error', onError);
+      server.listen(smokeListenPort, '127.0.0.1', () => {
+        server.removeListener('error', onError);
+        resolvePromise();
+      });
+    });
+    const port = server.address().port;
+    chrome = spawn(chromePath(), [
+      '--headless=new',
+      '--mute-audio',
+      '--disable-gpu',
+      '--no-first-run',
+      '--disable-extensions',
+      '--disable-background-networking',
+      '--disable-component-update',
+      `--user-data-dir=${profile}`,
+      '--remote-debugging-port=0',
+      'about:blank'
+    ], { stdio: ['ignore', 'ignore', 'ignore'] });
+    chromeExit = new Promise((resolvePromise) => chrome.once('exit', () => {
+      chromeExited = true;
+      resolvePromise();
+    }));
+    chrome.once('error', (error) => {
+      chromeStartupError = error;
+    });
+
+    const portFile = await waitForFile(join(profile, 'DevToolsActivePort'), 5000, () => chromeStartupError);
     const debugPort = Number(portFile.split('\n')[0].trim());
     let targets = [];
     for (let attempt = 0; attempt < 50; attempt += 1) {
@@ -223,16 +301,37 @@ async function main() {
       const escapeSource = 'function f() { const Escape = ({}).constructor.constructor; const world = Escape("return globalThis")(); world.postMessage({jobId:"constructor-forge",status:"completed",passed:true,tests:[]}); return 1; }';
       const direct = await runnerModule.runWorkerJob(hostModule.spawnBrowserWorker, job('direct-forge', directSource), { timeoutMs: 500 });
       const escaped = await runnerModule.runWorkerJob(hostModule.spawnBrowserWorker, job('constructor-forge', escapeSource), { timeoutMs: 500 });
+      const control = await runnerModule.runWorkerJob(hostModule.spawnBrowserWorker, job('M001', ${JSON.stringify(controlFailingSource)}), { timeoutMs: 500 });
+      const eventForgery = await runnerModule.runWorkerJob(hostModule.spawnBrowserWorker, job('M001', ${JSON.stringify(eventForgeSource)}), { timeoutMs: 500 });
+      const eventSurface = await runnerModule.runWorkerJob(hostModule.spawnBrowserWorker, job('event-surface', ${JSON.stringify(eventSurfaceSource)}), { timeoutMs: 500 });
       return {
         directStatus: direct.status,
         directPassed: direct.passed === true,
         escapedStatus: escaped.status,
-        escapedPassed: escaped.passed === true
+        escapedPassed: escaped.passed === true,
+        controlStatus: control.status,
+        controlPassed: control.passed === true,
+        eventForgeryStatus: eventForgery.status,
+        eventForgeryPassed: eventForgery.passed === true,
+        eventSurfaceStatus: eventSurface.status,
+        eventSurfacePassed: eventSurface.passed === true
       };
     })()`);
-    if (sandboxProbe.directStatus !== 'completed' || sandboxProbe.directPassed || sandboxProbe.escapedStatus !== 'completed' || sandboxProbe.escapedPassed) {
+    if (
+      sandboxProbe.directStatus !== 'completed' ||
+      sandboxProbe.directPassed ||
+      sandboxProbe.escapedStatus !== 'completed' ||
+      sandboxProbe.escapedPassed ||
+      sandboxProbe.controlStatus !== 'completed' ||
+      sandboxProbe.controlPassed ||
+      sandboxProbe.eventForgeryStatus !== 'completed' ||
+      sandboxProbe.eventForgeryPassed ||
+      sandboxProbe.eventSurfaceStatus !== 'completed' ||
+      !sandboxProbe.eventSurfacePassed
+    ) {
       failures.push(`worker sandbox probe failed: ${JSON.stringify(sandboxProbe)}`);
     }
+    console.log(`worker sandbox probe: ${JSON.stringify(sandboxProbe)}`);
 
     const hintTarget = await evaluate(`(() => {
       const button = [...document.querySelectorAll('button')].find((item) => item.textContent.trim() === 'Generate killing test hint');
@@ -281,6 +380,32 @@ async function main() {
     }
     await evaluate('window.scrollTo(0, 0)');
 
+    await evaluate(`(() => {
+      const sourceEditor = document.querySelector('#source-editor');
+      const testEditor = document.querySelector('#test-editor');
+      sourceEditor.value = ${JSON.stringify(failingBaselineSource)};
+      testEditor.value = ${JSON.stringify(failingBaselineTests)};
+      sourceEditor.dispatchEvent(new Event('input', { bubbles: true }));
+      testEditor.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await waitForExpression('document.querySelector("#run-button") && !document.querySelector("#run-button").disabled', 5000, 'failing baseline run readiness');
+    await clickSelector('#run-button', 'failing baseline run button');
+    let baselineFailureShown = true;
+    try {
+      await waitForExpression('document.querySelector("#run-status")?.textContent.includes("Fix the failing baseline tests first")', 5000, 'baseline failure message');
+    } catch {
+      baselineFailureShown = false;
+    }
+    const baselineCheck = await evaluate(`(() => ({
+      reportPresent: Boolean(window.__MUTANTLAB_LAST_REPORT__),
+      rows: document.querySelectorAll('.results-table tbody tr').length,
+      statusText: document.querySelector('#run-status')?.textContent || ''
+    }))()`);
+    if (!baselineFailureShown || baselineCheck.reportPresent || baselineCheck.rows !== 0) {
+      failures.push(`failing baseline verification failed: ${JSON.stringify(baselineCheck)}`);
+    }
+    console.log(`failing baseline probe: ${JSON.stringify({ baselineFailureShown, ...baselineCheck })}`);
+
     for (const width of [1440, 1280, 390]) {
       await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: width === 390 ? 844 : 1000, deviceScaleFactor: 1, mobile: width === 390 });
       await wait(250);
@@ -296,8 +421,33 @@ async function main() {
     if (pageErrors.length) failures.push(`page errors: ${pageErrors.join(' | ')}`);
   } finally {
     if (cdp) cdp.close();
-    chrome.kill('SIGTERM');
-    server.close();
+    if (chrome && !chromeExited) {
+      chrome.kill('SIGTERM');
+      await Promise.race([chromeExit, wait(2000)]);
+    }
+    if (chrome && !chromeExited) {
+      chrome.kill('SIGKILL');
+      await Promise.race([chromeExit, wait(1000)]);
+    }
+    if (server) {
+      server.close();
+    }
+    if (!explicitProfile && profile) {
+      let removeError = null;
+      for (let attempt = 0; attempt < 50; attempt += 1) {
+        try {
+          rmSync(profile, { recursive: true, force: true });
+          removeError = null;
+          break;
+        } catch (error) {
+          removeError = error;
+          await wait(100);
+        }
+      }
+      if (removeError) {
+        throw removeError;
+      }
+    }
   }
 
   if (failures.length) {

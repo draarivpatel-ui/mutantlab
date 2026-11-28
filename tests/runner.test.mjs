@@ -35,7 +35,7 @@ function spawnScriptedWorker(script) {
       postMessage(job) {
         setTimeout(() => {
           if (!worker.terminated) {
-            script(job, (message) => messageHandler(message), (error) => errorHandler(error));
+            script(job, (message) => messageHandler(message && typeof message === 'object' ? { ...message, nonce: job.nonce } : message), (error) => errorHandler(error));
           }
         }, 0);
       },

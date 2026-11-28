@@ -196,6 +196,7 @@ async function runAnalysis() {
 
   activeAbortController = new AbortController();
   const signal = activeAbortController.signal;
+  window.__MUTANTLAB_LAST_REPORT__ = null;
   store.setState({
     status: 'running',
     error: null,
@@ -237,6 +238,17 @@ async function runAnalysis() {
       return;
     }
     if (!runResult.baselineUsable) {
+      if (runResult.baseline.raw.status === 'completed' && runResult.baseline.passed !== true) {
+        const message = 'Baseline tests failed. Fix the failing baseline tests first; mutation score is unavailable.';
+        store.setState({
+          status: 'error',
+          error: message,
+          report: null,
+          progress: { completed: 0, total: 0 }
+        });
+        announce(message);
+        return;
+      }
       const error = runResult.baseline.raw.error;
       throw new Error(error ? `${error.name}: ${error.message}` : 'baseline worker could not execute');
     }

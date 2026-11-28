@@ -75,6 +75,7 @@ const UNSUPPORTED_TYPES = new Set([
 
 const FORBIDDEN_IDENTIFIERS = new Set(BLOCKED_GLOBAL_IDENTIFIERS);
 const PROTOTYPE_CHAIN_PROPERTIES = new Set(['constructor', 'prototype', '__proto__']);
+const LEGACY_PROTOTYPE_ACCESSORS = new Set(['__defineGetter__', '__defineSetter__', '__lookupGetter__', '__lookupSetter__']);
 const LOCALE_SENSITIVE_PROPERTIES = new Set([
   'localeCompare',
   'toLocaleString',
@@ -134,6 +135,12 @@ export function validateAst(ast) {
     if (node.type === 'Identifier' && FORBIDDEN_IDENTIFIERS.has(node.name)) {
       errors.push(`"${node.name}" is blocked because the workbench is offline and deterministic at ${formatLocation(node)}`);
     }
+    if (node.type === 'Identifier' && node.name.startsWith('__ml_')) {
+      errors.push(`"${node.name}" is reserved for coverage instrumentation at ${formatLocation(node)}`);
+    }
+    if (node.type === 'Identifier' && node.name === 'arguments') {
+      errors.push(`"arguments" is outside the teaching workbench subset because it can expose harness inputs at ${formatLocation(node)}`);
+    }
     if (node.type === 'MemberExpression') {
       if (isUnsupportedComputedMember(node)) {
         errors.push(`computed member access must use a fixed string or numeric literal in this workbench at ${formatLocation(node)}`);
@@ -141,6 +148,9 @@ export function validateAst(ast) {
       const propertyName = memberPropertyName(node);
       if (propertyName && PROTOTYPE_CHAIN_PROPERTIES.has(propertyName)) {
         errors.push(`prototype-chain access through "${propertyName}" is blocked at ${formatLocation(node)}`);
+      }
+      if (propertyName && LEGACY_PROTOTYPE_ACCESSORS.has(propertyName)) {
+        errors.push(`legacy prototype accessor "${propertyName}" is blocked because it can expose shared prototypes at ${formatLocation(node)}`);
       }
       if (propertyName && LOCALE_SENSITIVE_PROPERTIES.has(propertyName)) {
         errors.push(`locale-dependent "${propertyName}" is blocked because reports must be deterministic at ${formatLocation(node)}`);
@@ -159,6 +169,9 @@ export function validateAst(ast) {
       const keyName = fixedPropertyKeyName(node);
       if (keyName && PROTOTYPE_CHAIN_PROPERTIES.has(keyName)) {
         errors.push(`object key "${keyName}" is blocked because it can expose prototype-chain behavior at ${formatLocation(node)}`);
+      }
+      if (keyName && LEGACY_PROTOTYPE_ACCESSORS.has(keyName)) {
+        errors.push(`legacy prototype accessor key "${keyName}" is blocked because it can expose shared prototypes at ${formatLocation(node)}`);
       }
     }
     if (node.type === 'FunctionDeclaration') {
@@ -209,13 +222,18 @@ export function parseSource(source, options = {}) {
   }
 
   let ast;
+  const tokens = [];
+  const parseOptions = {
+    ecmaVersion: 2022,
+    sourceType: 'script',
+    locations: true,
+    ranges: true,
+    allowHashBang: false
+  };
   try {
     ast = parse(source, {
-      ecmaVersion: 2022,
-      sourceType: 'script',
-      locations: true,
-      ranges: true,
-      allowHashBang: false
+      ...parseOptions,
+      onToken: tokens
     });
   } catch (error) {
     throw new ParseFailure(`JavaScript parse error: ${error.message}`, [
@@ -228,6 +246,17 @@ export function parseSource(source, options = {}) {
     throw new ParseFailure(validationErrors.join('; '), validationErrors.map((message) => ({ message })));
   }
 
+  try {
+    parse(source, {
+      ...parseOptions,
+      strict: true
+    });
+  } catch (error) {
+    throw new ParseFailure(`JavaScript strict-mode parse error: ${error.message}`, [
+      { line: error.loc ? error.loc.line : 0, message: error.message }
+    ]);
+  }
+
   const functions = collectFunctions(ast);
   if (functions.length === 0) {
     throw new ParseFailure('source must declare at least one top-level function');
@@ -236,6 +265,7 @@ export function parseSource(source, options = {}) {
   return {
     ast,
     source,
+    tokens,
     functions,
     functionNames: functions.map((fn) => fn.name),
     parser: { name: PARSER_NAME, version: PARSER_VERSION },

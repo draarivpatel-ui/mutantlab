@@ -1,16 +1,18 @@
-export function locateOperator(source, node) {
-  if (!node.left || !node.right) {
+export function locateOperator(source, node, tokens) {
+  if (!node.left || !node.right || !Array.isArray(tokens)) {
     return null;
   }
-  const between = source.slice(node.left.end, node.right.start);
-  const operatorIndex = between.indexOf(node.operator);
-  if (operatorIndex === -1) {
+  const token = tokens.find((item) => (
+    item.value === node.operator &&
+    item.start >= node.left.end &&
+    item.end <= node.right.start
+  ));
+  if (!token) {
     return null;
   }
-  const start = node.left.end + operatorIndex;
   return {
-    start,
-    end: start + node.operator.length,
+    start: token.start,
+    end: token.end,
     operator: node.operator
   };
 }

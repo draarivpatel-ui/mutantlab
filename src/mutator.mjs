@@ -56,7 +56,7 @@ export function generateMutants(source, options = {}) {
   const rawCandidates = [];
 
   operators.forEach((operator, operatorIndex) => {
-    const produced = operator.createMutations(parsed.ast, parsed.source);
+    const produced = operator.createMutations(parsed.ast, parsed.source, parsed.tokens);
     for (const candidate of produced) {
       rawCandidates.push({ operator, operatorIndex, candidate });
     }

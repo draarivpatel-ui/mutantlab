@@ -14,6 +14,19 @@ function errorPayload(error) {
   };
 }
 
+function createWireNonce() {
+  const cryptoApi = typeof globalThis !== 'undefined' ? globalThis.crypto : null;
+  if (cryptoApi && typeof cryptoApi.randomUUID === 'function') {
+    return cryptoApi.randomUUID();
+  }
+  if (cryptoApi && typeof cryptoApi.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    cryptoApi.getRandomValues(bytes);
+    return [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  }
+  throw new Error('secure randomness is required for worker job authentication');
+}
+
 export function runWorkerJob(spawnWorker, job, options = {}) {
   const timeoutMs = options.timeoutMs ?? 150;
   const signal = options.signal ?? null;
@@ -24,6 +37,20 @@ export function runWorkerJob(spawnWorker, job, options = {}) {
       resolve({ jobId: job.jobId, status: 'cancelled', durationMs: 0 });
       return;
     }
+
+    let nonce;
+    try {
+      nonce = createWireNonce();
+    } catch (error) {
+      resolve({
+        jobId: job.jobId,
+        status: 'invalid',
+        error: errorPayload(error),
+        durationMs: hostNow() - started
+      });
+      return;
+    }
+    const wireJob = { ...job, nonce };
 
     let worker;
     try {
@@ -66,9 +93,11 @@ export function runWorkerJob(spawnWorker, job, options = {}) {
         // Worker termination failure does not change the structured outcome.
       }
       const workerDurationMs = payload && typeof payload.durationMs === 'number' ? payload.durationMs : null;
+      const payloadWithoutNonce = { ...(payload || {}) };
+      delete payloadWithoutNonce.nonce;
       resolve({
         jobId: job.jobId,
-        ...payload,
+        ...payloadWithoutNonce,
         workerDurationMs,
         durationMs: hostNow() - clockStarted
       });
@@ -102,7 +131,7 @@ export function runWorkerJob(spawnWorker, job, options = {}) {
         return;
       }
       jobPosted = true;
-      worker.postMessage(job);
+      worker.postMessage(wireJob);
       awaitingStartTimer = setTimeout(() => {
         finish({
           status: 'invalid',
@@ -132,12 +161,12 @@ export function runWorkerJob(spawnWorker, job, options = {}) {
           postJob();
           return;
         }
-        if (message && message.type === 'mutantlab-job-started' && message.jobId === job.jobId) {
+        if (message && message.type === 'mutantlab-job-started' && message.jobId === job.jobId && message.nonce === nonce) {
           clockStarted = hostNow();
           startTimeout();
           return;
         }
-        if (!message || message.jobId !== job.jobId) {
+        if (!message || message.jobId !== job.jobId || message.nonce !== nonce) {
           return;
         }
         finish(message);
@@ -224,7 +253,19 @@ export async function runMutationCampaign(config) {
     coverage: coverageFromBaseline(baselineRaw.coverage)
   };
 
-  if (baselineRaw.status === 'invalid') {
+  if (baselineRaw.status === 'cancelled' || Boolean(signal && signal.aborted)) {
+    return {
+      baseline,
+      results: [],
+      counts: countOutcomes([]),
+      canceled: true,
+      baselineUsable: false,
+      completedUnits,
+      totalUnits
+    };
+  }
+
+  if (baselineRaw.status === 'invalid' || baseline.passed !== true) {
     return {
       baseline,
       results: [],

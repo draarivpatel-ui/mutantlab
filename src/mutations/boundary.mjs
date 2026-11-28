@@ -22,13 +22,13 @@ export const boundaryOperator = {
   id: 'comparison-boundary',
   version: '1.0.0',
   label: 'Comparison boundary',
-  createMutations(ast, source) {
+  createMutations(ast, source, tokens) {
     const candidates = [];
     walk(ast, (node, parent, ancestors) => {
       if (node.type !== 'BinaryExpression' || !SWAPS.has(node.operator)) {
         return;
       }
-      const operatorPosition = locateOperator(source, node);
+      const operatorPosition = locateOperator(source, node, tokens);
       if (!operatorPosition) {
         return;
       }

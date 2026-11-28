@@ -68,8 +68,9 @@ export function renderSummary(container, state) {
     return;
   }
   const report = state.report;
+  const baselineFailed = report.baseline.passed !== true;
   const cards = [
-    ['Mutation score', report.mutationScore.value === null ? 'n/a' : `${report.mutationScore.value}%`],
+    ['Mutation score', baselineFailed || report.mutationScore.value === null ? 'n/a' : `${report.mutationScore.value}%`],
     ['Killed', report.outcomes.killed],
     ['Survived', report.outcomes.survived],
     ['Timeout', report.outcomes.timeout],
@@ -90,7 +91,7 @@ export function renderSummary(container, state) {
 
   if (!report.baseline.passed) {
     const warning = make('p', 'baseline-warning');
-    warning.textContent = 'Baseline warning: the original source does not pass every test, so the score is diagnostic rather than a normal mutation score.';
+    warning.textContent = 'Baseline tests failed. Fix the failing baseline tests first; mutation score is unavailable.';
     container.append(warning);
   }
 }

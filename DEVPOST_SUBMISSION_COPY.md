@@ -26,11 +26,11 @@ The built-in lessons include an Auth and RBAC guard, a checkout discount and rou
 
 ## How it was built
 
-The project is a static HTML, CSS, and JavaScript application. It vendors Acorn 8.19.0 for parsing. Seven deterministic mutation operators generate source-range edits: arithmetic swap, comparison boundary, boolean inversion, literal perturbation, return replacement, condition deletion, and argument order trap.
+The project is a static HTML, CSS, and JavaScript application. It vendors Acorn 8.19.0 for parsing. Seven deterministic mutation operators generate source-range edits: arithmetic swap, comparison boundary, boolean inversion, literal perturbation, return replacement, condition deletion, and argument order trap. The argument-order trap uses statically simple arguments of the same static kind. Two bare identifiers are treated as syntactically simple, not as proof that their runtime types match.
 
 A small literal-only test format avoids executing an arbitrary test framework. The runner uses a fresh module worker per mutant, a readiness handshake, a job-started timestamp, exact timeout handling, bounded concurrency, cancellation, and deterministic result ordering. Reports use canonical JSON and SHA-256. Timing fields are excluded from the report hash so identical logical runs produce identical hashes.
 
-The repository contains 234 Node tests plus a fresh-profile headless Chrome smoke test that performs real pointer clicks, verifies live mutation runs for all four preset suites in the DOM, probes worker-message and constructor-chain escape resistance, checks console and page errors, verifies loopback-only requests, captures responsive screenshots, and checks horizontal overflow.
+The repository contains 265 Node tests plus a fresh-profile headless Chrome smoke test that performs real pointer clicks, verifies live mutation runs for all four preset suites in the DOM, probes worker-message and constructor-chain escape resistance, checks console and page errors, verifies loopback-only requests, captures responsive screenshots, and checks horizontal overflow.
 
 ## What makes it creative
 
@@ -42,7 +42,7 @@ MutantLab is designed for student developers, hackathon teams, robotics teams, a
 
 ## Privacy and safety
 
-Source code never leaves the browser. There is no server-side application, analytics layer, external API key, or remote execution. Dangerous platform capabilities, reflection escape paths, and prototype-chain access are statically rejected in the teaching subset, then network, timer, storage, messaging, and process-like capabilities are removed inside each disposable worker. Timeout and invalid mutants are labeled honestly instead of being hidden or counted as killed.
+Source code never leaves the browser. There is no server-side application, analytics layer, external API key, or remote execution. Dangerous platform capabilities, reflection escape paths, and prototype-chain access are statically rejected in the teaching subset, then network, timer, storage, messaging, and process-like capabilities are removed inside each disposable worker. Harness comparisons, coverage bookkeeping, result collection, and value serialization use pristine intrinsic references captured before user code runs. This is educational browser isolation for the documented teaching subset, not an OS-level security sandbox. It has not been audited as a browser security boundary and does not replace operating-system isolation of hostile code. Timeout and invalid mutants are labeled honestly instead of being hidden or counted as killed.
 
 ## AI tool disclosure required by the rules
 

@@ -13,7 +13,7 @@ import { mutationOperators } from '../src/mutations/registry.mjs';
 
 function candidatesFor(operator, source) {
   const parsed = parseSource(source);
-  return operator.createMutations(parsed.ast, source);
+  return operator.createMutations(parsed.ast, source, parsed.tokens);
 }
 
 test('arithmetic operator mutates plus to minus', () => {

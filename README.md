@@ -61,7 +61,7 @@ The MVP implements exactly seven operators:
 4. Literal perturbation, such as `100` to `99`
 5. Return replacement with a wrong constant
 6. Condition deletion to `true` or `false`
-7. Argument order trap for statically simple same-type arguments
+7. Argument order trap for statically simple arguments of the same static kind. Two bare identifiers count as the same static kind only because they are syntactically simple, not because their runtime types are known
 
 Mutants are produced as deterministic source-range edits derived from the Acorn AST. The implementation intentionally uses source rewriting rather than a full AST printer. This keeps the original formatting intact and makes every diff precise. Mutants are deduplicated by normalized mutated-source hash, no-op mutants are rejected, and the default cap is 100 mutants.
 
@@ -110,15 +110,15 @@ The UI is written as static HTML, CSS, and JavaScript modules. It uses native fo
 
 ## Verification
 
-The repository contains 234 deterministic Node tests covering hashing, parsing, sandbox rejection, the DSL, all mutation operators, dedupe, caps, diffs, instrumentation, classification, suggestions, reports, preset suites, worker execution, timeout handling, cancellation, ordering, static-server traversal resistance, HTML report escaping, and worker failure modes.
+The repository contains 265 deterministic Node tests covering hashing, parsing, sandbox rejection, the DSL, all mutation operators, dedupe, caps, diffs, instrumentation, classification, suggestions, reports, preset suites, worker execution, timeout handling, cancellation, ordering, static-server traversal resistance, HTML report escaping, and worker failure modes.
 
 `tests/browser-smoke.mjs` launches a fresh headless Chrome profile, serves the static site on loopback, performs real pointer clicks, waits for live mutation runs across all four preset suites, probes direct worker-message and constructor-chain escape resistance, checks the DOM and report object, verifies zero console errors and zero uncaught page errors, checks horizontal overflow at 1440, 1280, and 390 pixels, confirms that requests stay on loopback, and captures screenshots.
 
 ## Security and privacy posture
 
-The product has no server and sends no source anywhere. User source is executed only inside disposable browser workers after static subset validation. The small DSL never evaluates test expressions as JavaScript programs; it parses literals through Acorn and builds data directly. The execution harness blocks reflection and prototype-chain escape paths in the accepted subset, shadows blocked globals in the compiled worker body, and removes network, timer, storage, messaging, and process-like capabilities from each disposable worker before execution. The HTML report escapes report content before rendering and carries a restrictive content security policy.
+The product has no server and sends no source anywhere. User source is executed only inside disposable browser workers after static subset validation. The small DSL never evaluates test expressions as JavaScript programs; it parses literals through Acorn and builds data directly. The execution harness blocks reflection and prototype-chain escape paths in the accepted subset, shadows blocked globals in the compiled worker body, and removes network, timer, storage, messaging, and process-like capabilities from each disposable worker before execution. Harness comparisons, coverage bookkeeping, result collection, and value serialization use pristine intrinsic references captured before user code runs. The HTML report escapes report content before rendering and carries a restrictive content security policy.
 
-This is a teaching workbench, not a general-purpose JavaScript runtime. The documented subset and caps are intentional product boundaries.
+This boundary is educational browser isolation for the documented teaching subset, not an OS-level security sandbox. It is meant to make small browser-isolated experiments behave honestly. It has not been audited as a browser security boundary and is not a replacement for operating-system isolation or a locked-down container for hostile code. The documented subset and caps are intentional product boundaries.
 
 ## AI assistance disclosure
 
