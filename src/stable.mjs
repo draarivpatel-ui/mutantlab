@@ -6,7 +6,13 @@ export function canonicalize(value) {
     return value;
   }
   if (typeof value === 'number') {
-    return Number.isFinite(value) ? value : null;
+    if (!Number.isFinite(value) || Object.is(value, -0)) {
+      return { type: 'number', value: Object.is(value, -0) ? '-0' : String(value) };
+    }
+    return value;
+  }
+  if (typeof value === 'bigint') {
+    return { type: 'bigint', value: String(value) };
   }
   if (Array.isArray(value)) {
     return value.map((item) => canonicalize(item));

@@ -294,51 +294,151 @@ export function assertionPassed(actual, expected, operator) {
   throw new IntrinsicTypeError(`unknown assertion operator ${operator}`);
 }
 
+const MAX_SAFE_STRING_LENGTH = 500;
+const MAX_SAFE_ARRAY_ITEMS = 50;
+const MAX_SAFE_OBJECT_KEYS = 50;
+
+function taggedValue(type, fields = {}) {
+  const output = {};
+  defineDataProperty(output, 'type', type);
+  const keys = intrinsicObjectKeys(fields);
+  for (let index = 0; index < keys.length; index += 1) {
+    const key = keys[index];
+    defineDataProperty(output, key, fields[key]);
+  }
+  return output;
+}
+
+function textOrFallback(value, fallback) {
+  if (value === undefined || value === null || value === '') {
+    return fallback;
+  }
+  try {
+    const text = IntrinsicString(value);
+    return text === '' ? fallback : text;
+  } catch {
+    return fallback;
+  }
+}
+
+function errorPayload(error) {
+  let name = 'Error';
+  let message = 'unreadable error';
+  try {
+    name = textOrFallback(error && error.name, 'Error');
+  } catch {
+    name = 'Error';
+  }
+  try {
+    message = textOrFallback(error && error.message, textOrFallback(error, 'unreadable error'));
+  } catch {
+    message = 'unreadable error';
+  }
+  return { name, message };
+}
+
+function unreadableValue(error) {
+  return taggedValue('unreadable', { error: errorPayload(error) });
+}
+
+function safeNestedValue(container, key, depth, seenSet) {
+  let child;
+  try {
+    child = container[key];
+  } catch (error) {
+    return unreadableValue(error);
+  }
+  try {
+    return safeValue(child, depth, seenSet);
+  } catch (error) {
+    return unreadableValue(error);
+  }
+}
+
 export function safeValue(value, depth = 0, seen = null) {
   const seenSet = seen || new IntrinsicSet();
   if (value === undefined) {
-    return { type: 'undefined' };
+    return taggedValue('undefined');
   }
-  if (typeof value === 'number' && !intrinsicNumberIsFinite(value)) {
-    return { type: 'number', value: IntrinsicString(value) };
+  if (typeof value === 'number') {
+    if (!intrinsicNumberIsFinite(value) || intrinsicObjectIs(value, -0)) {
+      return taggedValue('number', { value: intrinsicObjectIs(value, -0) ? '-0' : IntrinsicString(value) });
+    }
+    return value;
   }
-  if (value === null || typeof value === 'boolean' || typeof value === 'number' || typeof value === 'string') {
+  if (typeof value === 'string') {
+    if (value.length <= MAX_SAFE_STRING_LENGTH) {
+      return value;
+    }
+    return taggedValue('string', {
+      value: value.slice(0, MAX_SAFE_STRING_LENGTH),
+      length: value.length,
+      truncated: true
+    });
+  }
+  if (typeof value === 'bigint') {
+    return taggedValue('bigint', { value: IntrinsicString(value) });
+  }
+  if (typeof value === 'symbol') {
+    return taggedValue('symbol', { description: textOrFallback(value.description, '') });
+  }
+  if (value === null || typeof value === 'boolean') {
     return value;
   }
   if (typeof value === 'function') {
-    return { type: 'function', name: value.name || 'anonymous' };
+    return taggedValue('function', { name: textOrFallback(value.name, 'anonymous') });
   }
   if (intrinsicSetHas(seenSet, value)) {
-    return { type: 'circular' };
+    return taggedValue('circular');
   }
   if (depth > 4) {
-    return { type: 'truncated' };
+    return taggedValue('truncated');
   }
   intrinsicSetAdd(seenSet, value);
   if (intrinsicArrayIsArray(value)) {
+    let length = 0;
+    try {
+      length = value.length;
+    } catch (error) {
+      return unreadableValue(error);
+    }
     const output = [];
-    for (let index = 0; index < value.length; index += 1) {
-      ownArrayPush(output, safeValue(value[index], depth + 1, seenSet));
+    const itemCount = length < MAX_SAFE_ARRAY_ITEMS ? length : MAX_SAFE_ARRAY_ITEMS;
+    for (let index = 0; index < itemCount; index += 1) {
+      ownArrayPush(output, safeNestedValue(value, index, depth + 1, seenSet));
+    }
+    if (length > itemCount) {
+      return taggedValue('array', {
+        items: output,
+        length,
+        truncated: true
+      });
     }
     return output;
   }
   if (typeof value === 'object') {
     const output = {};
-    const keys = sortedOwnKeys(value);
-    for (let index = 0; index < keys.length; index += 1) {
+    let keys;
+    try {
+      keys = sortedOwnKeys(value);
+    } catch (error) {
+      return unreadableValue(error);
+    }
+    const keyCount = keys.length < MAX_SAFE_OBJECT_KEYS ? keys.length : MAX_SAFE_OBJECT_KEYS;
+    for (let index = 0; index < keyCount; index += 1) {
       const key = keys[index];
-      defineDataProperty(output, key, safeValue(value[key], depth + 1, seenSet));
+      defineDataProperty(output, key, safeNestedValue(value, key, depth + 1, seenSet));
+    }
+    if (keys.length > keyCount) {
+      return taggedValue('object', {
+        values: output,
+        keyCount: keys.length,
+        truncated: true
+      });
     }
     return output;
   }
-  return IntrinsicString(value);
-}
-
-function errorPayload(error) {
-  return {
-    name: error && error.name ? error.name : 'Error',
-    message: error && error.message ? error.message : IntrinsicString(error)
-  };
+  return textOrFallback(value, '[unserializable]');
 }
 
 function buildApiSource(executableSource, functionNames) {
@@ -484,6 +584,20 @@ export function executeTestSuite(job) {
   });
 }
 
+function executeTestSuiteSafely(job) {
+  try {
+    return executeTestSuite(job);
+  } catch (error) {
+    return {
+      jobId: job && job.jobId,
+      durationMs: 0,
+      status: 'invalid',
+      error: errorPayload(error),
+      tests: []
+    };
+  }
+}
+
 export function detachBrowserMessageHandler(target = typeof self !== 'undefined' ? self : null) {
   if (!target) {
     return { ok: true, error: null };
@@ -526,7 +640,7 @@ function answerBrowserJob(event, sandbox) {
   };
   const nonce = event.data && typeof event.data.nonce === 'string' ? event.data.nonce : undefined;
   postHostMessage(copyDataObject({ type: 'mutantlab-job-started', jobId: event.data.jobId, nonce }));
-  const result = effectiveSandbox.ok ? executeTestSuite(event.data) : invalidSandboxResult(event.data, effectiveSandbox);
+  const result = effectiveSandbox.ok ? executeTestSuiteSafely(event.data) : invalidSandboxResult(event.data, effectiveSandbox);
   postHostMessage(resultMessageWithNonce(result, nonce));
 }
 
@@ -539,7 +653,7 @@ function installNodeListener() {
     parentPort.on('message', (job) => {
       const nonce = job && typeof job.nonce === 'string' ? job.nonce : undefined;
       parentPort.postMessage(copyDataObject({ type: 'mutantlab-job-started', jobId: job.jobId, nonce }));
-      const result = sandbox.ok ? executeTestSuite(job) : invalidSandboxResult(job, sandbox);
+      const result = sandbox.ok ? executeTestSuiteSafely(job) : invalidSandboxResult(job, sandbox);
       parentPort.postMessage(resultMessageWithNonce(result, nonce));
     });
     parentPort.postMessage({ type: 'mutantlab-worker-ready' });

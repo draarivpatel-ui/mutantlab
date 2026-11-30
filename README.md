@@ -49,7 +49,7 @@ Supported assertion operators:
 - `!=` strict primitive inequality
 - `~=` deterministic deep equality for arrays and objects
 
-Supported literal values are numbers, strings, booleans, null, arrays, and fixed-key objects. The parser rejects imports, network access, browser storage, timers, dynamic evaluation, classes, async functions, generators, spread syntax, randomness, dates, DOM access, worker control or messaging APIs, object-reflection APIs, prototype-chain property access, dynamic computed member access, and cases above the configured cap. Loops are not banned because worker termination is part of the product: an infinite-loop mutant is isolated and reported as a timeout.
+Supported literal values are numbers, strings, booleans, null, arrays, and fixed-key objects. The parser rejects imports, network access, browser storage, timers, dynamic evaluation, classes, async functions, generators, spread syntax, randomness, dates, clock or calendar APIs, garbage-collection observation APIs, performance observers, DOM access, worker control or messaging APIs, object-reflection APIs, prototype-chain property access, dynamic computed member access, and cases above the configured cap. Loops are not banned because worker termination is part of the product: an infinite-loop mutant is isolated and reported as a timeout.
 
 ## Mutation operators
 
@@ -85,7 +85,7 @@ Invalid, timeout, and cancelled mutants are excluded from both numerator and den
 
 A report contains the normalized source hash, normalized test hash, engine version, parser name and version, operator versions, mutation counts, outcome counts, per-mutant rows, exact diffs, first failing test evidence, line coverage, and the mutation score denominator definition.
 
-The report hash is SHA-256 over a canonical sorted JSON representation with timing fields removed. Repeating the same logical run therefore produces the same report hash even when wall-clock durations differ. JSON export uses canonical key ordering. HTML export is a standalone static file with no external assets.
+The report hash is SHA-256 over a canonical sorted JSON representation with the runner timing fields removed. User data that merely uses a timing-like key remains covered by the hash. Repeating the same logical run therefore produces the same report hash even when wall-clock durations differ. JSON export uses canonical key ordering. Non-finite numbers, negative zero, and bigint values use explicit typed representations instead of collapsing into null, zero, or strings. HTML export is a standalone static file with no external assets.
 
 ## Architecture
 
@@ -110,13 +110,13 @@ The UI is written as static HTML, CSS, and JavaScript modules. It uses native fo
 
 ## Verification
 
-The repository contains 265 deterministic Node tests covering hashing, parsing, sandbox rejection, the DSL, all mutation operators, dedupe, caps, diffs, instrumentation, classification, suggestions, reports, preset suites, worker execution, timeout handling, cancellation, ordering, static-server traversal resistance, HTML report escaping, and worker failure modes.
+The repository contains 275 deterministic Node tests covering hashing, parsing, sandbox rejection, the DSL, all mutation operators, dedupe, caps, diffs, instrumentation, classification, suggestions, reports, preset suites, worker execution, timeout handling, cancellation, ordering, static-server traversal resistance, HTML report escaping, and worker failure modes.
 
 `tests/browser-smoke.mjs` launches a fresh headless Chrome profile, serves the static site on loopback, performs real pointer clicks, waits for live mutation runs across all four preset suites, probes direct worker-message and constructor-chain escape resistance, checks the DOM and report object, verifies zero console errors and zero uncaught page errors, checks horizontal overflow at 1440, 1280, and 390 pixels, confirms that requests stay on loopback, and captures screenshots.
 
 ## Security and privacy posture
 
-The product has no server and sends no source anywhere. User source is executed only inside disposable browser workers after static subset validation. The small DSL never evaluates test expressions as JavaScript programs; it parses literals through Acorn and builds data directly. The execution harness blocks reflection and prototype-chain escape paths in the accepted subset, shadows blocked globals in the compiled worker body, and removes network, timer, storage, messaging, and process-like capabilities from each disposable worker before execution. Harness comparisons, coverage bookkeeping, result collection, and value serialization use pristine intrinsic references captured before user code runs. The HTML report escapes report content before rendering and carries a restrictive content security policy.
+The product has no server and sends no source anywhere. User source is executed only inside disposable browser workers after static subset validation. The small DSL never evaluates test expressions as JavaScript programs; it parses literals through Acorn and builds data directly. The execution harness blocks reflection and prototype-chain escape paths in the accepted subset, shadows blocked globals in the compiled worker body, and removes network, timer, storage, messaging, and process-like capabilities from each disposable worker before execution. Harness comparisons, coverage bookkeeping, result collection, and value serialization use pristine intrinsic references captured before user code runs. Serialized values are depth and breadth capped, and unreadable getters or hostile thrown objects are represented as data instead of crashing the worker harness. The HTML report escapes report content before rendering and carries a restrictive content security policy.
 
 This boundary is educational browser isolation for the documented teaching subset, not an OS-level security sandbox. It is meant to make small browser-isolated experiments behave honestly. It has not been audited as a browser security boundary and is not a replacement for operating-system isolation or a locked-down container for hostile code. The documented subset and caps are intentional product boundaries.
 

@@ -36,6 +36,9 @@ export function literalFromAst(node, line = 0) {
     if (node.regex) {
       throw new DslFailure(`line ${line}: regular expressions are not supported in tests`, line);
     }
+    if (typeof node.value === 'bigint') {
+      throw new DslFailure(`line ${line}: bigint literals are not supported in tests`, line);
+    }
     return node.value;
   }
   if (node.type === 'UnaryExpression' && (node.operator === '-' || node.operator === '+')) {
@@ -159,6 +162,9 @@ export function parseTestDsl(text, options = {}) {
         if (!/^[A-Za-z_$][\w$]*$/.test(param)) {
           throw new DslFailure(`line ${lineNumber}: invalid parameter name "${param}"`, lineNumber);
         }
+      }
+      if (functions.has(functionMatch[1])) {
+        throw new DslFailure(`line ${lineNumber}: duplicate function signature "${functionMatch[1]}"`, lineNumber);
       }
       functions.set(functionMatch[1], { name: functionMatch[1], params, line: lineNumber });
       return;

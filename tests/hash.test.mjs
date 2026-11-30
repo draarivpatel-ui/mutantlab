@@ -46,8 +46,14 @@ test('stableStringify preserves array order', () => {
   assert.equal(stableStringify({ list: [3, 1, 2] }), '{"list":[3,1,2]}');
 });
 
-test('canonicalize converts undefined and non-finite numbers to null', () => {
-  assert.deepEqual(canonicalize({ a: undefined, b: Number.NaN, c: Infinity }), { a: null, b: null, c: null });
+test('canonicalize keeps undefined, non-finite numbers, negative zero, and bigint values distinct', () => {
+  assert.deepEqual(canonicalize({ a: undefined, b: Number.NaN, c: Infinity, d: -0, e: 1n }), {
+    a: null,
+    b: { type: 'number', value: 'NaN' },
+    c: { type: 'number', value: 'Infinity' },
+    d: { type: 'number', value: '-0' },
+    e: { type: 'bigint', value: '1' }
+  });
 });
 
 test('stableStringify supports pretty output', () => {

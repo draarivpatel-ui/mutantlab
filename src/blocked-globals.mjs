@@ -64,6 +64,12 @@ export const RUNTIME_LOCKED_GLOBALS = [
   'Date',
   'performance',
   'Intl',
+  'Temporal',
+  'WeakRef',
+  'FinalizationRegistry',
+  'PerformanceObserver',
+  'global',
+  'Buffer',
   'Notification',
   'gpu'
 ];

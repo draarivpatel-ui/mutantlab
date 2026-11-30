@@ -1,7 +1,7 @@
 import { sha256Hex } from './hash.mjs';
 import { canonicalize, roundNumber, stableStringify } from './stable.mjs';
 
-export const ENGINE_VERSION = '0.1.0';
+export const ENGINE_VERSION = '0.1.1';
 export const REPORT_SCHEMA = 'mutantlab-report/v1';
 export const SCORE_DENOMINATOR_DEFINITION = 'killed plus survived mutants; invalid, timeout, and cancelled mutants are excluded from the denominator';
 
@@ -19,21 +19,15 @@ function failureSummary(firstFailure) {
   };
 }
 
-function stripVolatile(value) {
-  if (Array.isArray(value)) {
-    return value.map((item) => stripVolatile(item));
-  }
-  if (value && typeof value === 'object') {
-    const output = {};
-    for (const key of Object.keys(value)) {
-      if (key === 'durationMs' || key === 'totalDurationMs' || key === 'reportHash') {
-        continue;
-      }
-      output[key] = stripVolatile(value[key]);
-    }
-    return output;
-  }
-  return value;
+function stripVolatile(report) {
+  const { totalDurationMs, reportHash, ...stableReport } = report;
+  return {
+    ...stableReport,
+    rows: report.rows.map((row) => {
+      const { durationMs, ...stableRow } = row;
+      return stableRow;
+    })
+  };
 }
 
 export function mutationScore(counts) {

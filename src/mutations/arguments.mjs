@@ -3,7 +3,7 @@ import { candidateBase, isSimpleStaticArgument, staticKind } from './utils.mjs';
 
 export const argumentsOperator = {
   id: 'argument-order-trap',
-  version: '1.0.0',
+  version: '1.0.1',
   label: 'Argument order trap',
   createMutations(ast, source) {
     const candidates = [];
@@ -22,6 +22,9 @@ export const argumentsOperator = {
         }
         const firstText = source.slice(first.start, first.end);
         const secondText = source.slice(second.start, second.end);
+        if (firstText === secondText) {
+          continue;
+        }
         candidates.push(candidateBase(
           node,
           [
