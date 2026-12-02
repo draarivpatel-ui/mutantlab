@@ -85,7 +85,7 @@ Invalid, timeout, and cancelled mutants are excluded from both numerator and den
 
 A report contains the normalized source hash, normalized test hash, engine version, parser name and version, operator versions, mutation counts, outcome counts, per-mutant rows, exact diffs, first failing test evidence, line coverage, and the mutation score denominator definition.
 
-The report hash is SHA-256 over a canonical sorted JSON representation with the runner timing fields removed. User data that merely uses a timing-like key remains covered by the hash. Repeating the same logical run therefore produces the same report hash even when wall-clock durations differ. JSON export uses canonical key ordering. Non-finite numbers, negative zero, and bigint values use explicit typed representations instead of collapsing into null, zero, or strings. HTML export is a standalone static file with no external assets.
+The report hash is SHA-256 over a canonical sorted JSON representation with the runner timing fields removed. User data that merely uses a timing-like key remains covered by the hash. Repeating the same logical run therefore produces the same report hash even when wall-clock durations differ. JSON export uses canonical key ordering. Non-finite numbers, negative zero, and bigint values use explicit typed representations instead of collapsing into null, zero, or strings. HTML export is a standalone static summary file with no external assets. The JSON report is the complete machine-readable artifact.
 
 ## Architecture
 
@@ -110,9 +110,9 @@ The UI is written as static HTML, CSS, and JavaScript modules. It uses native fo
 
 ## Verification
 
-The repository contains 275 deterministic Node tests covering hashing, parsing, sandbox rejection, the DSL, all mutation operators, dedupe, caps, diffs, instrumentation, classification, suggestions, reports, preset suites, worker execution, timeout handling, cancellation, ordering, static-server traversal resistance, HTML report escaping, and worker failure modes.
+The repository contains 284 deterministic Node tests covering hashing, parsing, sandbox rejection, the DSL, all mutation operators, dedupe, caps, diffs, instrumentation, classification, suggestions, reports, preset suites, worker execution, timeout handling, cancellation, ordering, static-server traversal resistance, HTML report escaping, and worker failure modes.
 
-`tests/browser-smoke.mjs` launches a fresh headless Chrome profile, serves the static site on loopback, performs real pointer clicks, waits for live mutation runs across all four preset suites, probes direct worker-message and constructor-chain escape resistance, checks the DOM and report object, verifies zero console errors and zero uncaught page errors, checks horizontal overflow at 1440, 1280, and 390 pixels, confirms that requests stay on loopback, and captures screenshots.
+`tests/browser-smoke.mjs` launches a fresh headless Chrome profile, serves the static site on loopback, performs real pointer clicks, waits for live mutation runs across all four preset suites, verifies repeat logical-run report hashing, JSON and HTML export contents, post-edit result invalidation, real cancellation, failed-baseline handling, worker-unavailable behavior, keyboard focus preservation across mutant and filter selection, and strict 100 percent preset coverage. It also probes direct worker-message and constructor-chain escape resistance, checks the DOM and report object, verifies zero console errors and zero uncaught page errors, checks horizontal overflow at 1440, 1280, and 390 pixels, confirms that requests stay on loopback, and captures screenshots.
 
 ## Security and privacy posture
 

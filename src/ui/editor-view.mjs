@@ -9,6 +9,7 @@ export function renderPresetList(container, presets, currentId, onSelect) {
     button.type = 'button';
     button.className = 'preset-card';
     button.dataset.presetId = preset.id;
+    button.dataset.focusKey = `preset:${preset.id}`;
     button.setAttribute('aria-pressed', preset.id === currentId ? 'true' : 'false');
 
     const name = document.createElement('span');

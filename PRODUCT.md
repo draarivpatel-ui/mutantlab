@@ -28,7 +28,7 @@ The product is a static offline-first browser workbench. It is demonstrated thro
 
 ## Capabilities and Constraints
 
-Confirmed constraints: no server, no external API key, no network calls after page load, no arbitrary test framework execution, no personal data, no generated artwork, bounded mutants, deterministic output, fresh worker per mutant, worker capability lockdown, reflection and prototype-chain rejection, timeout classification, exact diff display, and a small readable test format.
+Confirmed constraints: no server, no external API key, no network service beyond the same-origin loopback or static host, no arbitrary test framework execution, no personal data, no generated artwork, bounded mutants, deterministic output, fresh worker per mutant, worker capability lockdown, reflection and prototype-chain rejection, timeout classification, exact diff display, and a small readable test format.
 
 Open decisions: deployment host and public repository URL are outside this local implementation lane.
 

@@ -89,6 +89,12 @@ export function renderSummary(container, state) {
   denominator.textContent = `Score denominator: ${report.mutationScore.numerator} killed / ${report.mutationScore.denominator} scored mutants. Invalid and timeout mutants are excluded.`;
   container.append(denominator);
 
+  if (report.mutations.cappedOut > 0) {
+    const capWarning = make('p', 'cap-warning');
+    capWarning.textContent = `Mutant cap applied: ${report.mutations.cappedOut} mutants were omitted at the ${report.mutations.cap} mutant cap. The score covers only the ${report.mutations.included} executed mutants.`;
+    container.append(capWarning);
+  }
+
   if (!report.baseline.passed) {
     const warning = make('p', 'baseline-warning');
     warning.textContent = 'Baseline tests failed. Fix the failing baseline tests first; mutation score is unavailable.';
@@ -112,6 +118,7 @@ export function renderFilters(container, state, onFilter) {
     const button = make('button', 'filter-chip', `${filter} ${counts[filter]}`);
     button.type = 'button';
     button.dataset.filter = filter;
+    button.dataset.focusKey = `filter:${filter}`;
     button.setAttribute('aria-pressed', state.filter === filter ? 'true' : 'false');
     button.addEventListener('click', () => onFilter(filter));
     container.append(button);
@@ -150,6 +157,7 @@ export function renderResultsTable(container, state, callbacks) {
     const idCell = make('td');
     const select = make('button', 'mutant-link', row.id);
     select.type = 'button';
+    select.dataset.focusKey = `mutant:${row.id}`;
     if (row.id === state.selectedMutantId) {
       select.setAttribute('aria-current', 'true');
     }
@@ -226,6 +234,7 @@ export function renderMutantDetails(container, state, callbacks) {
   if (row.outcome === 'survived') {
     const hintButton = make('button', 'secondary-action', 'Generate killing test hint');
     hintButton.type = 'button';
+    hintButton.dataset.focusKey = `hint:${row.id}`;
     hintButton.addEventListener('click', () => callbacks.onGenerateHint(row.id));
     container.append(hintButton);
     const hint = state.hints[row.id];

@@ -12,7 +12,7 @@ function make(tag, className, text) {
 export function renderReportPanel(container, state, callbacks) {
   container.replaceChildren();
   if (!state.report || state.status !== 'complete') {
-    container.append(make('p', 'empty-copy', 'A completed run creates a deterministic JSON and standalone HTML report.'));
+    container.append(make('p', 'empty-copy', 'A completed run creates a deterministic JSON report and standalone HTML summary report.'));
     return;
   }
 
@@ -24,9 +24,11 @@ export function renderReportPanel(container, state, callbacks) {
 
   const jsonButton = make('button', 'secondary-action', 'Export JSON report');
   jsonButton.type = 'button';
+  jsonButton.dataset.focusKey = 'export-json';
   jsonButton.addEventListener('click', callbacks.onExportJson);
   const htmlButton = make('button', 'secondary-action', 'Export HTML report');
   htmlButton.type = 'button';
+  htmlButton.dataset.focusKey = 'export-html';
   htmlButton.addEventListener('click', callbacks.onExportHtml);
   actions.append(jsonButton, htmlButton);
   container.append(hashLine, note, actions);

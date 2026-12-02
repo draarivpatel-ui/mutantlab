@@ -446,7 +446,8 @@ h4 {
   font-size: 0.85rem;
 }
 
-.baseline-warning {
+.baseline-warning,
+.cap-warning {
   margin: 0.75rem 0 0;
   border: 1px solid rgb(255 186 85 / 0.7);
   border-radius: 10px;

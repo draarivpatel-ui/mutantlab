@@ -36,8 +36,14 @@ test('sourceHash normalizes CRLF line endings', () => {
   assert.equal(sourceHash('function a() {\r\n  return 1;\r\n}'), sourceHash('function a() {\n  return 1;\n}'));
 });
 
-test('sourceHash normalizes trailing spaces', () => {
-  assert.equal(sourceHash('function a() {  \n  return 1;\n}'), sourceHash('function a() {\n  return 1;\n}'));
+test('sourceHash preserves trailing spaces as exact input identity', () => {
+  assert.notEqual(sourceHash('function a() {  \n  return 1;\n}'), sourceHash('function a() {\n  return 1;\n}'));
+});
+
+test('sourceHash preserves significant trailing spaces inside template literals', () => {
+  const withSpace = 'function a() { return `a  \nb`; }';
+  const withoutSpace = 'function a() { return `a\nb`; }';
+  assert.notEqual(sourceHash(withSpace), sourceHash(withoutSpace));
 });
 
 test('sourceHash changes when executable text changes', () => {

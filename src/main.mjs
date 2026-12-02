@@ -1,4 +1,5 @@
 import { createStore } from './app-state.mjs';
+import { staleAnalysisResetPatch } from './editor-invalidation.mjs';
 import { presets, getPreset } from './samples.mjs';
 import { parseSource } from './parser.mjs';
 import { parseTestDsl } from './testdsl.mjs';
@@ -88,13 +89,19 @@ function validateEditors() {
     }
   }
 
+  const priorState = store.getState();
+  const resetPatch = staleAnalysisResetPatch(priorState, sourceText, testText);
+  if (Object.keys(resetPatch).length > 0) {
+    window.__MUTANTLAB_LAST_REPORT__ = null;
+  }
   store.setState({
+    ...resetPatch,
     sourceText,
     testText,
     sourceError,
     testError,
     workbench,
-    status: store.getState().status === 'running' ? 'running' : 'idle'
+    status: priorState.status === 'running' ? 'running' : 'idle'
   });
   return workbench;
 }
@@ -290,8 +297,26 @@ function cancelRun() {
   }
 }
 
+function activeFocusKey() {
+  const active = document.activeElement;
+  return active && active.dataset ? active.dataset.focusKey || null : null;
+}
+
+function restoreFocusKey(focusKey) {
+  if (!focusKey) {
+    return;
+  }
+  for (const element of document.querySelectorAll('[data-focus-key]')) {
+    if (element.dataset.focusKey === focusKey) {
+      element.focus({ preventScroll: true });
+      return;
+    }
+  }
+}
+
 function render() {
   const state = store.getState();
+  const focusKey = activeFocusKey();
   renderPresets();
   renderValidation(elements.validation, state);
   renderEditorStats(elements.sourceStats, 'JavaScript source', state.sourceText);
@@ -316,6 +341,7 @@ function render() {
   elements.runButton.disabled = running || state.workerSupport === 'failed';
   elements.cancelButton.hidden = !running;
   setEditorBusy(elements.sourceEditor, elements.testEditor, running);
+  restoreFocusKey(focusKey);
 }
 
 async function probeWorkers() {

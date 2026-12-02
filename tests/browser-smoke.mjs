@@ -60,6 +60,13 @@ const eventSurfaceSource = `function f() {
 }`;
 const failingBaselineSource = 'function f() { return 1; }';
 const failingBaselineTests = 'function f()\ncase "wrong baseline": f() == 2\n';
+const cancellationSource = `function f(x) {
+  let total = 0;
+${Array.from({ length: 70 }, (_, index) => `  if (x > ${index}) { total = total + 1; }`).join('\n')}
+  return total;
+}
+`;
+const cancellationTests = 'function f(x)\ncase "counts thresholds": f(20) == 20\n';
 
 function chromePath() {
   const candidates = [
@@ -155,6 +162,7 @@ async function main() {
   let chromeStartupError = null;
   let cdp;
   const failures = [];
+let browserAcceptanceChecks = 0;
   const consoleErrors = [];
   const pageErrors = [];
   const networkUrls = [];
@@ -230,6 +238,25 @@ async function main() {
       networkUrls.push(event.request.url);
     });
 
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: `(() => {
+        window.__ML_DOWNLOAD_CAPTURE__ = { blobs: new Map(), clicks: [] };
+        const createObjectUrl = URL.createObjectURL.bind(URL);
+        URL.createObjectURL = function captureBlob(blob) {
+          const url = createObjectUrl(blob);
+          window.__ML_DOWNLOAD_CAPTURE__.blobs.set(url, blob);
+          return url;
+        };
+        const anchorClick = HTMLAnchorElement.prototype.click;
+        HTMLAnchorElement.prototype.click = function captureDownloadClick() {
+          if (this.download) {
+            window.__ML_DOWNLOAD_CAPTURE__.clicks.push({ filename: this.download, url: this.href });
+          }
+          return anchorClick.apply(this, arguments);
+        };
+      })()`
+    });
+
     const loaded = new Promise((resolvePromise) => cdp.on('Page.loadEventFired', resolvePromise));
     await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/index.html` });
@@ -292,6 +319,109 @@ async function main() {
       failures.push(`live mutation verification failed: ${JSON.stringify(verification)}`);
     }
 
+    browserAcceptanceChecks += 1;
+    const firstRunHash = verification.hasReport ? await evaluate('window.__MUTANTLAB_LAST_REPORT__.reportHash') : '';
+    await clickSelector('#run-button', 'repeat run button');
+    await waitForExpression('document.querySelector("#run-status")?.textContent.includes("Run complete") && window.__MUTANTLAB_LAST_REPORT__', 30000, 'repeat mutation run completion');
+    const repeatHash = await evaluate('window.__MUTANTLAB_LAST_REPORT__.reportHash');
+    if (!firstRunHash || repeatHash !== firstRunHash) {
+      failures.push(`repeat logical run hash changed: ${JSON.stringify({ firstRunHash, repeatHash })}`);
+    }
+
+    browserAcceptanceChecks += 1;
+    await clickSelector('[data-focus-key="export-json"]', 'JSON export button');
+    await clickSelector('[data-focus-key="export-html"]', 'HTML export button');
+    const downloads = await evaluate(`(async () => {
+      const capture = window.__ML_DOWNLOAD_CAPTURE__;
+      return Promise.all(capture.clicks.map(async (click) => {
+        const blob = capture.blobs.get(click.url);
+        return {
+          filename: click.filename,
+          type: blob ? blob.type : '',
+          size: blob ? blob.size : 0,
+          text: blob ? await blob.text() : ''
+        };
+      }));
+    })()`);
+    const jsonDownload = downloads.find((item) => item.filename.endsWith('.json'));
+    const htmlDownload = downloads.find((item) => item.filename.endsWith('.html'));
+    let jsonExportValid = false;
+    if (jsonDownload) {
+      try {
+        const parsed = JSON.parse(jsonDownload.text);
+        jsonExportValid = parsed.reportHash === repeatHash && Array.isArray(parsed.rows) && parsed.rows.length === verification.rows && parsed.mutations && parsed.baseline;
+      } catch {}
+    }
+    const htmlExportValid = Boolean(htmlDownload && htmlDownload.type === 'text/html' && htmlDownload.text.includes(repeatHash) && htmlDownload.text.includes("script-src 'none'") && htmlDownload.text.includes('Exact') === false);
+    if (!jsonExportValid || !htmlExportValid || downloads.length !== 2) {
+      failures.push(`export download verification failed: ${JSON.stringify(downloads.map((item) => ({ filename: item.filename, type: item.type, size: item.size, hasHash: item.text.includes(repeatHash) })))}`);
+    }
+
+    browserAcceptanceChecks += 1;
+    await evaluate('document.querySelector(`[data-focus-key="mutant:M002"]`)?.focus()');
+    await clickSelector('[data-focus-key="mutant:M002"]', 'second mutant row');
+    const mutantFocus = await evaluate('document.activeElement?.dataset?.focusKey || ""');
+    if (mutantFocus !== 'mutant:M002') {
+      failures.push(`mutant selection did not preserve keyboard focus: ${mutantFocus}`);
+    }
+    await evaluate('document.querySelector(`[data-focus-key="filter:survived"]`)?.focus()');
+    await clickSelector('[data-focus-key="filter:survived"]', 'survived filter');
+    const filterFocus = await evaluate('document.activeElement?.dataset?.focusKey || ""');
+    const filterPressed = await evaluate('document.querySelector(`[data-focus-key="filter:survived"]`)?.getAttribute("aria-pressed")');
+    if (filterFocus !== 'filter:survived' || filterPressed !== 'true') {
+      failures.push(`filter change did not preserve keyboard focus: ${JSON.stringify({ filterFocus, filterPressed })}`);
+    }
+    await clickSelector('[data-focus-key="filter:all"]', 'all results filter');
+
+    browserAcceptanceChecks += 1;
+    await evaluate(`(() => {
+      const sourceEditor = document.querySelector('#source-editor');
+      sourceEditor.value = sourceEditor.value + '\\n';
+      sourceEditor.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await waitForExpression('!window.__MUTANTLAB_LAST_REPORT__ && document.querySelectorAll(".results-table tbody tr").length === 0', 3000, 'post-edit stale result invalidation');
+    const invalidationCheck = await evaluate(`(() => ({
+      reportPresent: Boolean(window.__MUTANTLAB_LAST_REPORT__),
+      rows: document.querySelectorAll('.results-table tbody tr').length,
+      heatButtons: document.querySelectorAll('button.heat-line').length,
+      exportButtons: [...document.querySelectorAll('[data-focus-key^="export-"]')].length,
+      detailsEmpty: document.querySelector('#mutant-details')?.textContent.includes('Select a mutant') || false,
+      summaryEmpty: document.querySelector('#summary-panel')?.textContent.includes('Run the analysis') || false
+    }))()`);
+    if (invalidationCheck.reportPresent || invalidationCheck.rows !== 0 || invalidationCheck.heatButtons !== 0 || invalidationCheck.exportButtons !== 0 || !invalidationCheck.detailsEmpty || !invalidationCheck.summaryEmpty) {
+      failures.push(`post-edit invalidation verification failed: ${JSON.stringify(invalidationCheck)}`);
+    }
+
+    browserAcceptanceChecks += 1;
+    await evaluate(`(() => {
+      const sourceEditor = document.querySelector('#source-editor');
+      const testEditor = document.querySelector('#test-editor');
+      sourceEditor.value = ${JSON.stringify(cancellationSource)};
+      testEditor.value = ${JSON.stringify(cancellationTests)};
+      sourceEditor.dispatchEvent(new Event('input', { bubbles: true }));
+      testEditor.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await waitForExpression('document.querySelector("#run-button") && !document.querySelector("#run-button").disabled', 5000, 'cancellation run readiness');
+    await clickSelector('#run-button', 'cancellation run button');
+    await waitForExpression('document.querySelector("#cancel-button") && !document.querySelector("#cancel-button").hidden', 3000, 'cancel control visibility');
+    await clickSelector('#cancel-button', 'cancel button');
+    await waitForExpression('document.querySelector("#run-status")?.textContent.includes("Run cancelled")', 10000, 'cancellation completion');
+    const cancellationCheck = await evaluate(`(() => ({
+      reportPresent: Boolean(window.__MUTANTLAB_LAST_REPORT__),
+      rows: document.querySelectorAll('.results-table tbody tr').length,
+      statusText: document.querySelector('#run-status')?.textContent || '',
+      cancelHidden: document.querySelector('#cancel-button')?.hidden
+    }))()`);
+    if (cancellationCheck.reportPresent || cancellationCheck.rows !== 0 || !cancellationCheck.statusText.includes('Run cancelled') || cancellationCheck.cancelHidden !== true) {
+      failures.push(`real cancellation verification failed: ${JSON.stringify(cancellationCheck)}`);
+    }
+
+    await evaluate('window.scrollTo(0, 0)');
+    await clickSelector('[data-preset-id="auth-rbac-guard"]', 'restore first preset');
+    await waitForExpression('document.querySelector("#run-button") && !document.querySelector("#run-button").disabled', 5000, 'restored preset run readiness');
+    await clickSelector('#run-button', 'restored preset run button');
+    await waitForExpression('document.querySelector("#run-status")?.textContent.includes("Run complete") && window.__MUTANTLAB_LAST_REPORT__', 30000, 'restored preset completion');
+
     const sandboxProbe = await evaluate(`(async () => {
       const runnerModule = await import('./src/runner.mjs');
       const hostModule = await import('./src/worker-host.mjs');
@@ -331,6 +461,7 @@ async function main() {
     ) {
       failures.push(`worker sandbox probe failed: ${JSON.stringify(sandboxProbe)}`);
     }
+    browserAcceptanceChecks += 1;
     console.log(`worker sandbox probe: ${JSON.stringify(sandboxProbe)}`);
 
     const hintTarget = await evaluate(`(() => {
@@ -350,6 +481,7 @@ async function main() {
       await evaluate('window.scrollTo(0, 0)');
     }
 
+    browserAcceptanceChecks += 1;
     const presetIds = await evaluate('[...document.querySelectorAll(".preset-card")].map((button) => button.dataset.presetId)');
     for (const presetId of presetIds.slice(1)) {
       const previousHash = await evaluate('window.__MUTANTLAB_LAST_REPORT__?.reportHash || ""');
@@ -374,7 +506,8 @@ async function main() {
           details: document.querySelector('#mutant-details')?.textContent.includes('Exact diff') || false
         };
       })()`);
-      if (!check.rows || check.rows < 5 || check.killed < 0 || check.survived < 0 || check.killed + check.survived < 1 || check.invalid !== 0 || check.timeout !== 0 || check.coverage < 0 || check.coverage > 100 || check.hashLength !== 64 || check.tableRows !== check.rows || check.heatButtons < 3 || !check.details) {
+      browserAcceptanceChecks += 1;
+      if (!check.rows || check.rows < 5 || check.killed < 0 || check.survived < 0 || check.killed + check.survived < 1 || check.invalid !== 0 || check.timeout !== 0 || check.coverage !== 100 || check.hashLength !== 64 || check.tableRows !== check.rows || check.heatButtons < 3 || !check.details) {
         failures.push(`preset ${presetId} verification failed: ${JSON.stringify(check)}`);
       }
     }
@@ -404,6 +537,7 @@ async function main() {
     if (!baselineFailureShown || baselineCheck.reportPresent || baselineCheck.rows !== 0) {
       failures.push(`failing baseline verification failed: ${JSON.stringify(baselineCheck)}`);
     }
+    browserAcceptanceChecks += 1;
     console.log(`failing baseline probe: ${JSON.stringify({ baselineFailureShown, ...baselineCheck })}`);
 
     for (const width of [1440, 1280, 390]) {
@@ -411,10 +545,35 @@ async function main() {
       await wait(250);
       const overflow = await evaluate('Math.max(document.body.scrollWidth, document.documentElement.scrollWidth) > window.innerWidth + 1');
       if (overflow) failures.push(`horizontal page overflow at ${width}px`);
+      browserAcceptanceChecks += 1;
       const shot = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: width === 390 });
       writeFileSync(join(shotsDir, `mutantlab-${width}.png`), Buffer.from(shot.data, 'base64'));
     }
 
+    await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+      source: 'window.Worker = function DisabledWorker() { throw new Error("Worker disabled for acceptance probe"); };'
+    });
+    const workerBlockedLoaded = new Promise((resolvePromise) => cdp.on('Page.loadEventFired', resolvePromise));
+    await cdp.send('Page.navigate', { url: `http://127.0.0.1:${port}/index.html?worker-blocked` });
+    await Promise.race([workerBlockedLoaded, wait(5000)]);
+    await waitForExpression('document.readyState === "complete"', 5000, 'worker-blocked page load');
+    await waitForExpression('document.querySelector("#run-button")?.disabled === true && document.querySelector("#run-status")?.textContent.includes("Worker probe failed")', 5000, 'worker unavailable state');
+    const workerBlockedCheck = await evaluate(`(() => {
+      const sourceEditor = document.querySelector('#source-editor');
+      sourceEditor.value = 'function f() { return 1; }';
+      sourceEditor.dispatchEvent(new Event('input', { bubbles: true }));
+      return {
+        runDisabled: document.querySelector('#run-button')?.disabled === true,
+        statusText: document.querySelector('#run-status')?.textContent || '',
+        editable: document.querySelector('#source-editor')?.readOnly === false,
+        stats: document.querySelector('#source-stats')?.textContent || ''
+      };
+    })()`);
+    if (!workerBlockedCheck.runDisabled || !workerBlockedCheck.statusText.includes('Worker probe failed') || !workerBlockedCheck.editable || !workerBlockedCheck.stats.includes('1 lines')) {
+      failures.push(`worker unavailable verification failed: ${JSON.stringify(workerBlockedCheck)}`);
+    }
+
+    browserAcceptanceChecks += 3;
     const external = networkUrls.filter((url) => !url.startsWith(`http://127.0.0.1:${port}/`) && !url.startsWith('data:') && url !== 'about:blank');
     if (external.length) failures.push(`external network requests: ${external.join(', ')}`);
     if (consoleErrors.length) failures.push(`console errors: ${consoleErrors.join(' | ')}`);
@@ -454,7 +613,7 @@ async function main() {
     console.error(failures.join('\n'));
     process.exit(1);
   }
-  console.log('browser smoke passed: 0 console errors, 0 page errors, all 4 presets verified, screenshots captured');
+  console.log(`browser smoke passed: ${browserAcceptanceChecks} acceptance checks, 0 console errors, 0 page errors, all 4 presets verified, screenshots captured`);
 }
 
 main().catch((error) => {

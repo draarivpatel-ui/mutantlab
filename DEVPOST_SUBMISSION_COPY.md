@@ -20,7 +20,7 @@ A green test run can create false confidence. Student projects, hackathon protot
 
 MutantLab is an offline browser workbench. A user selects a realistic preset suite or pastes a small JavaScript module and readable test cases. The app parses the source, creates bounded mutants, runs every mutant in a fresh Web Worker, and classifies each result as killed, survived, timeout, invalid, or cancelled.
 
-The interface shows the mutation score, worker status, baseline line coverage, a source heat map, exact diffs, first failing test evidence, and deterministic killing-test hints. JSON and standalone HTML reports can be exported locally.
+The interface shows the mutation score, worker status, baseline line coverage, a source heat map, exact diffs, first failing test evidence, and deterministic killing-test hints. JSON reports and standalone HTML summary reports can be exported locally.
 
 The built-in lessons include an Auth and RBAC guard, a checkout discount and rounding engine, a rate limiter, and a path security validator. In each preset, the baseline suite reaches 100 percent measured coverable-line coverage, yet sneaky mutants still survive. That makes the central lesson visible in seconds: line coverage is not the same as fault detection.
 
@@ -30,7 +30,7 @@ The project is a static HTML, CSS, and JavaScript application. It vendors Acorn 
 
 A small literal-only test format avoids executing an arbitrary test framework. The runner uses a fresh module worker per mutant, a readiness handshake, a job-started timestamp, exact timeout handling, bounded concurrency, cancellation, and deterministic result ordering. Reports use canonical JSON and SHA-256. Runner timing fields are excluded from the report hash so identical logical runs produce identical hashes, while user data with timing-like keys remains covered. Non-finite numbers, negative zero, and bigint values have explicit typed representations.
 
-The repository contains 275 Node tests plus a fresh-profile headless Chrome smoke test that performs real pointer clicks, verifies live mutation runs for all four preset suites in the DOM, probes worker-message and constructor-chain escape resistance, checks console and page errors, verifies loopback-only requests, captures responsive screenshots, and checks horizontal overflow.
+The repository contains 284 Node tests plus a fresh-profile headless Chrome smoke test that performs real pointer clicks, verifies live mutation runs for all four preset suites in the DOM, repeat logical-run report hashing, JSON and HTML export contents, post-edit result invalidation, real cancellation, failed-baseline handling, worker-unavailable behavior, and keyboard focus preservation. It also probes worker-message and constructor-chain escape resistance, checks console and page errors, verifies loopback-only requests, captures responsive screenshots, and checks horizontal overflow.
 
 ## What makes it creative
 

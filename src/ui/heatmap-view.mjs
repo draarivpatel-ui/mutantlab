@@ -49,6 +49,7 @@ export function renderHeatmap(container, { source, report, selectedMutantId, onS
       wrapper.type = 'button';
       wrapper.dataset.outcome = best.outcome;
       wrapper.dataset.line = String(lineNumber);
+      wrapper.dataset.focusKey = `heat:${lineNumber}`;
       wrapper.setAttribute('aria-label', `line ${lineNumber}, ${rows.length} mutant${rows.length === 1 ? '' : 's'}, strongest outcome ${best.outcome}`);
       if (rows.some((row) => row.id === selectedMutantId)) {
         wrapper.classList.add('selected');

@@ -43,7 +43,7 @@ export function walk(node, visitor) {
 }
 
 export function normalizeSourceForHash(source) {
-  return String(source).replace(/\r\n?/g, '\n').replace(/[\t ]+$/gm, '').trimEnd();
+  return String(source).replace(/\r\n?/g, '\n');
 }
 
 export function sourceHash(source) {
