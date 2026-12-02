@@ -441,6 +441,11 @@ export function safeValue(value, depth = 0, seen = null) {
   return textOrFallback(value, '[unserializable]');
 }
 
+function validJobFunctionName(name) {
+  // Any JavaScript identifier (Unicode included); never punctuation, spaces or line terminators.
+  return typeof name === 'string' && /^[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*$/u.test(name);
+}
+
 function buildApiSource(executableSource, functionNames) {
   const entries = [];
   for (let index = 0; index < functionNames.length; index += 1) {
@@ -499,6 +504,15 @@ export function executeTestSuite(job) {
       error: { name: 'InvalidJob', message: 'worker job needs source and at least one function name' },
       tests: []
     });
+  }
+  for (let index = 0; index < functionNames.length; index += 1) {
+    if (!validJobFunctionName(functionNames[index])) {
+      return finish({
+        status: 'invalid',
+        error: { name: 'InvalidJob', message: 'worker job function names must be simple identifiers' },
+        tests: []
+      });
+    }
   }
 
   let api;
