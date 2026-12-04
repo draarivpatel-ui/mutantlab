@@ -32,6 +32,27 @@
     </div>
   </header>
 
+  <section class="judge-hero" aria-labelledby="judge-title">
+    <div class="judge-copy">
+      <h2 id="judge-title">Coverage can look perfect while real faults survive.</h2>
+      <p class="problem-statement">Student and hackathon teams ship green tests that miss boundary faults; MutantLab computes whether controlled JavaScript mutations are killed, survive, time out, or fail to compile.</p>
+    </div>
+    <div class="judge-panel">
+      <button id="judge-demo-button" class="primary-action" type="button" aria-describedby="judge-demo-note">Run 30s Judge Demo</button>
+      <p id="judge-demo-note">Loads the Auth and RBAC guard showcase, then runs the real mutation engine in fresh local workers.</p>
+      <div id="judge-proof" class="judge-proof" aria-live="polite">
+        <p id="judge-demo-status" class="judge-status">Demo not run yet.</p>
+        <dl class="judge-metrics">
+          <div><dt>Mutation score</dt><dd id="judge-score">waiting</dd></div>
+          <div><dt>Survivors</dt><dd id="judge-survivors">waiting</dd></div>
+          <div><dt>Line coverage</dt><dd id="judge-coverage">waiting</dd></div>
+          <div><dt>First survivor</dt><dd id="judge-first-survivor">waiting</dd></div>
+        </dl>
+        <p id="judge-verdict" class="judge-verdict">Verdict: waiting for a real worker run.</p>
+      </div>
+    </div>
+  </section>
+
   <main id="main-content" class="app-shell">
     <div class="input-column">
       <section class="panel intro-panel" aria-labelledby="how-title">

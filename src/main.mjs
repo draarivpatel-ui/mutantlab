@@ -15,6 +15,7 @@ import { renderReportPanel } from './ui/report-view.mjs';
 
 const RUN_TIMEOUT_MS = 150;
 const RUN_CONCURRENCY = 2;
+const JUDGE_PRESET_ID = 'auth-rbac-guard';
 
 const elements = {
   presetList: document.querySelector('#preset-list'),
@@ -32,7 +33,14 @@ const elements = {
   results: document.querySelector('#results-table-panel'),
   details: document.querySelector('#mutant-details'),
   report: document.querySelector('#report-panel'),
-  live: document.querySelector('#live-region')
+  live: document.querySelector('#live-region'),
+  judgeButton: document.querySelector('#judge-demo-button'),
+  judgeStatus: document.querySelector('#judge-demo-status'),
+  judgeScore: document.querySelector('#judge-score'),
+  judgeSurvivors: document.querySelector('#judge-survivors'),
+  judgeCoverage: document.querySelector('#judge-coverage'),
+  judgeFirstSurvivor: document.querySelector('#judge-first-survivor'),
+  judgeVerdict: document.querySelector('#judge-verdict')
 };
 
 const firstPreset = presets[0];
@@ -52,7 +60,8 @@ const store = createStore({
   mutantSet: null,
   selectedMutantId: null,
   hints: {},
-  filter: 'all'
+  filter: 'all',
+  judgeDemo: { requested: false, presetId: null }
 });
 
 let activeAbortController = null;
@@ -297,6 +306,87 @@ function cancelRun() {
   }
 }
 
+function runJudgeDemo() {
+  const state = store.getState();
+  if (state.status === 'running' || state.workerSupport === 'failed') {
+    return;
+  }
+  loadPreset(JUDGE_PRESET_ID);
+  store.setState({
+    judgeDemo: { requested: true, presetId: JUDGE_PRESET_ID }
+  });
+  announce('Judge demo started. Running the Auth and RBAC guard mutation showcase.');
+  runAnalysis();
+}
+
+function renderJudgeDemo(state) {
+  const requested = state.judgeDemo.requested && state.judgeDemo.presetId === JUDGE_PRESET_ID;
+  elements.judgeButton.disabled = state.status === 'running' || state.workerSupport === 'failed';
+  if (!requested) {
+    elements.judgeStatus.textContent = 'Demo not run yet.';
+    elements.judgeScore.textContent = 'waiting';
+    elements.judgeSurvivors.textContent = 'waiting';
+    elements.judgeCoverage.textContent = 'waiting';
+    elements.judgeFirstSurvivor.textContent = 'waiting';
+    elements.judgeVerdict.textContent = 'Verdict: waiting for a real worker run.';
+    elements.judgeVerdict.className = 'judge-verdict';
+    return;
+  }
+
+  if (state.status === 'running') {
+    elements.judgeStatus.textContent = `Running real mutant workers: ${state.progress.completed} of ${state.progress.total || 'unknown'} units complete.`;
+    elements.judgeScore.textContent = 'computing';
+    elements.judgeSurvivors.textContent = 'computing';
+    elements.judgeCoverage.textContent = 'computing';
+    elements.judgeFirstSurvivor.textContent = 'computing';
+    elements.judgeVerdict.textContent = 'Verdict: mutation engine is running; no result is shown until workers finish.';
+    elements.judgeVerdict.className = 'judge-verdict';
+    return;
+  }
+
+  if (state.status === 'cancelled') {
+    elements.judgeStatus.textContent = 'Demo cancelled before completion.';
+    elements.judgeVerdict.textContent = 'Verdict: cancelled partial runs are not proof.';
+    elements.judgeVerdict.className = 'judge-verdict failed';
+    return;
+  }
+
+  if (state.status === 'error') {
+    elements.judgeStatus.textContent = state.error || 'Demo run failed.';
+    elements.judgeVerdict.textContent = 'Verdict: engine error; no mutation proof is available.';
+    elements.judgeVerdict.className = 'judge-verdict failed';
+    return;
+  }
+
+  const report = state.report;
+  if (!report || state.status !== 'complete' || state.presetId !== JUDGE_PRESET_ID) {
+    const preparing = state.status === 'idle' && !report;
+    elements.judgeStatus.textContent = preparing ? 'Demo input loaded. Starting the real worker run.' : 'Demo input changed before a completed proof was available.';
+    elements.judgeVerdict.textContent = preparing ? 'Verdict: waiting for worker output.' : 'Verdict: stale or incomplete output is not proof.';
+    elements.judgeVerdict.className = `judge-verdict${preparing ? '' : ' failed'}`;
+    return;
+  }
+
+  const coverage = report.baseline.coverage;
+  const coverageText = coverage ? `${coverage.percent}% (${coverage.hitCount}/${coverage.totalLines} lines)` : 'not measured';
+  const scoreText = report.mutationScore.value === null
+    ? `n/a (${report.mutationScore.numerator}/${report.mutationScore.denominator})`
+    : `${report.mutationScore.value}% (${report.mutationScore.numerator}/${report.mutationScore.denominator})`;
+  const firstSurvivor = report.rows.find((row) => row.outcome === 'survived');
+  const survivors = report.outcomes.survived;
+  const gapConfirmed = coverage && coverage.percent === 100 && survivors > 0;
+
+  elements.judgeStatus.textContent = `Real worker run complete: ${report.outcomes.killed} killed, ${survivors} survived, ${report.outcomes.timeout} timeout, ${report.outcomes.invalid} invalid.`;
+  elements.judgeScore.textContent = scoreText;
+  elements.judgeSurvivors.textContent = `${survivors} of ${report.rows.length} mutants`;
+  elements.judgeCoverage.textContent = coverageText;
+  elements.judgeFirstSurvivor.textContent = firstSurvivor ? `${firstSurvivor.id}, ${firstSurvivor.operator}, line ${firstSurvivor.line}` : 'none survived';
+  elements.judgeVerdict.textContent = gapConfirmed
+    ? `Verdict: COVERAGE GAP CONFIRMED. 100% line coverage still leaves ${survivors} surviving mutants.`
+    : `Verdict: run complete with mutation score ${scoreText}; inspect survivors before trusting the suite.`;
+  elements.judgeVerdict.className = `judge-verdict${gapConfirmed ? ' confirmed' : ''}`;
+}
+
 function activeFocusKey() {
   const active = document.activeElement;
   return active && active.dataset ? active.dataset.focusKey || null : null;
@@ -333,6 +423,7 @@ function render() {
     onSelectMutant: selectMutant
   });
   renderReportPanel(elements.report, state, { onExportJson: exportJson, onExportHtml: exportHtml });
+  renderJudgeDemo(state);
 
   elements.sourceEditor.setAttribute('aria-invalid', state.sourceError ? 'true' : 'false');
   elements.testEditor.setAttribute('aria-invalid', state.testError ? 'true' : 'false');
@@ -364,6 +455,7 @@ function boot() {
   elements.sourceEditor.addEventListener('input', validateEditors);
   elements.testEditor.addEventListener('input', validateEditors);
   elements.runButton.addEventListener('click', runAnalysis);
+  elements.judgeButton.addEventListener('click', runJudgeDemo);
   elements.cancelButton.addEventListener('click', cancelRun);
   store.subscribe(render);
   validateEditors();

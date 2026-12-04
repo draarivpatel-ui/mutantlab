@@ -9,16 +9,15 @@ MutantLab shows whether a small JavaScript test suite catches real faults by inj
 - Live Demo: https://aariv.xyz/mutantlab/
 - Repository: https://github.com/draarivpatel-ui/mutantlab
 
-## 60-second judge demo script
+## 30-second judge demo script
 
 | Time | Action | What judges should see |
 | --- | --- | --- |
-| 0:00-0:06 | Open the live demo. | The **Auth and RBAC guard** preset is already loaded into the **JavaScript source** and **Test cases** editors. The page explains the three steps and the worker probe status appears under **Execution**. |
-| 0:06-0:20 | Click **Run mutation analysis**. | The status changes from `Running mutant workers` to `Run complete`. The **Mutation scorecard** shows Mutation score, Killed, Survived, Timeout, Invalid, Line coverage, and the exact score-denominator note. For the presets, measured coverable-line coverage is 100 percent while survivors still exist. |
-| 0:20-0:32 | Inspect the **Source heat map** and the first selected row in **Mutant results**. | The heat map marks lines by outcome. **Diff and killing-test analysis** shows the operator, line, original source, replacement, reason, equivalence hint, and an **Exact diff** for the selected mutant. |
-| 0:32-0:42 | Click **Generate killing test hint**. | The hint box presents a suggested test shape and states that the analysis is deterministic static analysis tied to the surviving mutant, not an external AI answer. |
-| 0:42-0:50 | Use the **survived**, **killed**, **timeout**, **invalid**, and **all** result filters. | Outcomes stay separated honestly: killed means a test observed the fault, survived means every test passed, timeout and invalid are not silently counted as killed, and cancelled partial runs are not exported. |
-| 0:50-1:00 | Scroll to **Deterministic report** and point to the report hash, **Export JSON report**, and **Export HTML report**. | The 64-character report hash is visible. The note explains that runner timing fields are excluded so identical logical runs produce identical hashes; both export buttons produce local files. |
+| 0:00-0:05 | Open the live demo and click **Run 30s Judge Demo** above the fold. | The button loads the **Auth and RBAC guard** showcase and starts the real mutation engine. The visible problem statement explains the coverage gap before any scrolling. |
+| 0:05-0:12 | Watch the live proof card while workers execute. | It counts real baseline and mutant worker units. No score, survivor count, or verdict appears before the engine finishes. |
+| 0:12-0:20 | Read the completed proof card. | It shows the measured mutation score with its denominator, surviving mutant count, 100 percent measured line coverage, the first surviving mutant, and the verdict `COVERAGE GAP CONFIRMED` when full coverage still leaves survivors. |
+| 0:20-0:26 | Inspect the selected survivor in **Mutant results** and **Diff and killing-test analysis**. | Judges see the exact source replacement, operator, line, outcome, first-failure evidence where applicable, and a deterministic killing-test hint. |
+| 0:26-0:30 | Close at **Deterministic report**. | The 64-character report hash is visible, with local JSON and standalone HTML export buttons. Invalid, timeout, and cancelled outcomes remain outside the score denominator. |
 
 ## Inspiration
 

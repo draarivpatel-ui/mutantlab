@@ -255,6 +255,122 @@ h4 {
   background: linear-gradient(145deg, #102820, #0c1b17 62%);
 }
 
+.judge-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(320px, 0.95fr);
+  align-items: stretch;
+  gap: 1rem;
+  width: min(100%, 1460px);
+  margin: 0 auto;
+  padding: 1.15rem clamp(0.8rem, 2.4vw, 2rem) 0;
+}
+
+.judge-copy,
+.judge-panel {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+  background: rgb(12 27 23 / 0.95);
+}
+
+.judge-copy {
+  display: grid;
+  align-content: center;
+  border-color: var(--border-strong);
+  background: var(--panel-strong);
+}
+
+.judge-copy h2 {
+  margin-bottom: 0.65rem;
+  font-size: clamp(1.45rem, 3vw, 2.4rem);
+  line-height: 1.05;
+}
+
+.problem-statement {
+  max-width: 68ch;
+  margin-bottom: 0;
+  border-left: 4px solid var(--accent);
+  padding-left: 0.85rem;
+  color: var(--text);
+  font-size: clamp(1rem, 1.4vw, 1.14rem);
+  font-weight: 700;
+}
+
+.judge-panel {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.judge-panel .primary-action {
+  width: 100%;
+}
+
+#judge-demo-note {
+  margin-bottom: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.judge-proof {
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  padding: 0.8rem;
+  background: var(--panel);
+}
+
+.judge-status {
+  margin-bottom: 0.7rem;
+  color: var(--text);
+  font-weight: 800;
+}
+
+.judge-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.55rem;
+  margin: 0;
+}
+
+.judge-metrics div {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.55rem;
+  background: var(--panel-soft);
+}
+
+.judge-metrics dt {
+  color: var(--quiet);
+  font-size: 0.72rem;
+}
+
+.judge-metrics dd {
+  margin: 0.2rem 0 0;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.judge-verdict {
+  margin: 0.7rem 0 0;
+  color: var(--amber);
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+
+.judge-verdict.confirmed {
+  color: var(--accent-strong);
+}
+
+.judge-verdict.failed {
+  color: var(--red);
+}
+
 .steps-list {
   display: grid;
   gap: 0.5rem;
@@ -775,6 +891,14 @@ button.heat-line:hover {
 }
 
 @media (max-width: 1080px) {
+  .judge-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .judge-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .app-shell {
     grid-template-columns: minmax(320px, 390px) minmax(0, 1fr);
   }
@@ -836,8 +960,13 @@ button.heat-line:hover {
   }
 
   .metric-grid,
-  .fact-grid {
+  .fact-grid,
+  .judge-metrics {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .judge-hero {
+    padding: 0.8rem 0.65rem 0;
   }
 
   .source-editor {
