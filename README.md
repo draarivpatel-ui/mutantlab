@@ -4,19 +4,22 @@ MutantLab is an offline browser workbench that shows whether a small JavaScript 
 
 The project is a static site. There is no server-side application, no external API key, no analytics layer, and no remote execution. Source code and test cases stay in the browser.
 
-Live demo: `https://aariv.xyz/mutantlab/`
+**Live demo:** [https://aariv.xyz/mutantlab/](https://aariv.xyz/mutantlab/)
+
+**Devpost submission draft:** [DEVPOST_SUBMISSION.md](DEVPOST_SUBMISSION.md)
 
 ## Quick start
 
 Requirements: Node.js 20 or newer and a modern browser with module workers.
 
 ```bash
-npm test
-npm run build
-npm run serve
+npm test         # node --test tests/*.test.mjs
+npm run check    # repository hygiene scan
+npm run build    # static build through scripts/build.mjs
+npm run serve    # loopback static server
 ```
 
-Open the printed local address, normally `http://127.0.0.1:4173/`.
+Open the printed local address, normally `http://127.0.0.1:4173/`. For the opt-in browser end-to-end check, run `npm run smoke` on a machine with Chrome or Chromium available.
 
 A local server is required because browser module workers do not load reliably from a direct file URL. No network service is needed beyond the loopback static server.
 
